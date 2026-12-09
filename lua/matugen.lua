@@ -9,6 +9,10 @@
 local M = {}
 
 function M.setup()
+  -- 2026-12-09: 字体高亮改用 astrotheme（见 lua/plugins/base16.lua）。
+  -- vim.g.__use_astrotheme 为 true 时跳过 base16/Telescope/MiniPick 配色应用，
+  -- 本文件仅保留 M.status 供 astroui 状态栏取色。
+  if not vim.g.__use_astrotheme then
   require('base16-colorscheme').setup({
     base00 = '#fff8f8',
     base01 = '#faeaef',
@@ -55,6 +59,7 @@ function M.setup()
   hi('MiniPickMatchCurrent',      { fg = '#21191d',          bg = '#f4e4e9' })
   hi('MiniPickPromptCaret', { fg = '#963f71',             bg = '#f4e4e9' })
   hi('MiniPickMatchRanges',       { fg = '#963f71',             bold = true })
+  end -- if not vim.g.__use_astrotheme
 end
 
 -- astroui 状态栏/标签栏 buffer 配色。
