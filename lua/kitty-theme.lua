@@ -4,9 +4,9 @@ local kitty_conf = vim.fn.expand("~/.config/kitty/current-theme.conf")
 
 local defaults = {
   foreground         = "#f1dfd9",
-  -- background         = "#1a110f",
+--  background         = "#1a110f",
   cursor             = "#e7bdb0",
-  cursor_text_color  = "#d8c2bb",
+-- cursor_text_color  = "#d8c2bb",
   selection_foreground = "#442a21",
   selection_background = "#e7bdb0",
   color0             = "#4c4c4c",
@@ -44,6 +44,7 @@ local function parse_kitty_conf(path)
 end
 
 local function lighten(hex, factor)
+  if not hex or #hex < 7 then return nil end
   local r = tonumber(hex:sub(2, 3), 16)
   local g = tonumber(hex:sub(4, 5), 16)
   local b = tonumber(hex:sub(6, 7), 16)
