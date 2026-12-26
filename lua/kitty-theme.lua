@@ -1,6 +1,7 @@
 local M = {}
 
-local kitty_conf = vim.fn.expand("~/.config/kitty/current-theme.conf")
+local kitty_dir = vim.fn.expand("~/.config/kitty")
+local kitty_conf = kitty_dir .. "/kitty.conf"
 
 local defaults = {
   foreground         = "#f1dfd9",
@@ -27,12 +28,17 @@ local defaults = {
   color15            = "#e7e7e7",
 }
 
-local function parse_kitty_conf(path)
+local function parse_kitty_file(path, result, seen)
+  if seen[path] then return end
+  seen[path] = true
   local file = io.open(path, "r")
-  if not file then return {} end
-  local result = {}
+  if not file then return end
   for line in file:lines() do
-    if not line:match("^%s*#") then
+    local inc = line:match("^%s*include%s+(%S+)")
+    if inc then
+      if not inc:match("^/") then inc = kitty_dir .. "/" .. inc end
+      parse_kitty_file(inc, result, seen)
+    elseif not line:match("^%s*#") then
       local key, value = line:match("^%s*(%S+)%s+(%S+)")
       if key and value and value:match("^#[0-9a-fA-F]+") then
         result[key] = value
@@ -40,6 +46,11 @@ local function parse_kitty_conf(path)
     end
   end
   file:close()
+end
+
+local function parse_kitty_conf(path)
+  local result = {}
+  parse_kitty_file(path, result, {})
   return result
 end
 
@@ -178,29 +189,36 @@ function M.apply()
   hl("SpellRare",     { undercurl = true, fg = c.magenta })
 end
 
--- File watcher: auto-reload when current-theme.conf changes
-local watcher_handle
+-- File watcher: auto-reload when kitty theme files change
+local watcher_handles = {}
 local debounce
 
-local function start_watcher()
-  local ok, handle = pcall(vim.uv.new_fs_event)
-  if not ok or not handle then return end
-  watcher_handle = handle
-
-  local real_path = vim.fn.resolve(kitty_conf)
-  handle:start(real_path, {}, vim.schedule_wrap(function(err)
-    if err then return end
-    if debounce then
-      debounce:stop()
-      debounce:close()
-    end
-    debounce = vim.defer_fn(function()
-      M.apply()
-    end, 200)
-  end))
+local function on_change(err)
+  if err then return end
+  if debounce then
+    debounce:stop()
+    debounce:close()
+  end
+  debounce = vim.defer_fn(function()
+    M.apply()
+  end, 200)
 end
 
-vim.api.nvim_create_user_command("KittyThemeReload", M.apply, { desc = "Reload kitty theme from current-theme.conf" })
+local function start_watcher()
+  for _, dir in ipairs({ kitty_dir, kitty_dir .. "/themes" }) do
+    local ok, handle = pcall(vim.uv.new_fs_event)
+    if ok and handle then
+      local started = pcall(handle.start, handle, vim.fn.resolve(dir), {}, vim.schedule_wrap(on_change))
+      if started then
+        watcher_handles[#watcher_handles + 1] = handle
+      else
+        pcall(handle.close, handle)
+      end
+    end
+  end
+end
+
+vim.api.nvim_create_user_command("KittyThemeReload", M.apply, { desc = "Reload kitty theme from kitty.conf includes" })
 
 vim.api.nvim_create_autocmd("ColorScheme", {
   pattern = "*",
@@ -213,9 +231,9 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 vim.api.nvim_create_autocmd("VimLeavePre", {
   callback = function()
     if debounce then pcall(debounce.stop, debounce) end
-    if watcher_handle then
-      pcall(watcher_handle.stop, watcher_handle)
-      pcall(watcher_handle.close, watcher_handle)
+    for _, handle in ipairs(watcher_handles) do
+      pcall(handle.stop, handle)
+      pcall(handle.close, handle)
     end
   end,
 })
